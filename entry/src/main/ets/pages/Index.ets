@@ -62,9 +62,26 @@ struct Index {
   }
 
   private updateQuantity(index: number, delta: number): void {
-    const updatedItems: CartItem[] = [...this.cartItems];
-    updatedItems[index].quantity += delta;
-    this.cartItems = updatedItems.filter((item: CartItem) => item.quantity > 0);
+    this.cartItems = this.cartItems
+      .map((item: CartItem, itemIndex: number): CartItem => {
+        if (itemIndex !== index) {
+          return item;
+        }
+        const updatedItem: CartItem = {
+          productId: item.productId,
+          name: item.name,
+          selectedSpecs: {
+            size: item.selectedSpecs.size,
+            temperature: item.selectedSpecs.temperature,
+            sugar: item.selectedSpecs.sugar,
+            toppings: [...item.selectedSpecs.toppings]
+          },
+          unitPrice: item.unitPrice,
+          quantity: item.quantity + delta
+        };
+        return updatedItem;
+      })
+      .filter((item: CartItem) => item.quantity > 0);
   }
 
   private removeCartItem(index: number): void {
@@ -83,15 +100,35 @@ struct Index {
     return this.cartItems.reduce((total: number, item: CartItem) => total + item.quantity, 0);
   }
 
+  private cartItemKey(item: CartItem): string {
+    const toppingsKey: string = item.selectedSpecs.toppings.slice().sort().join(',');
+    return `${item.productId}|${item.selectedSpecs.size}|${item.selectedSpecs.temperature}|${item.selectedSpecs.sugar}|${toppingsKey}`;
+  }
+
   private addCartItem(item: CartItem): void {
-    const specsKey: string = `${item.productId}|${item.selectedSpecs.size}|${item.selectedSpecs.temperature}|${item.selectedSpecs.sugar}|${item.selectedSpecs.toppings.join(',')}`;
+    const specsKey: string = this.cartItemKey(item);
     const existingIndex: number = this.cartItems.findIndex((cartItem: CartItem) =>
-      `${cartItem.productId}|${cartItem.selectedSpecs.size}|${cartItem.selectedSpecs.temperature}|${cartItem.selectedSpecs.sugar}|${cartItem.selectedSpecs.toppings.join(',')}` === specsKey
+      this.cartItemKey(cartItem) === specsKey
     );
     if (existingIndex >= 0) {
-      const updatedItems: CartItem[] = [...this.cartItems];
-      updatedItems[existingIndex].quantity += item.quantity;
-      this.cartItems = updatedItems;
+      this.cartItems = this.cartItems.map((cartItem: CartItem, itemIndex: number): CartItem => {
+        if (itemIndex !== existingIndex) {
+          return cartItem;
+        }
+        const updatedItem: CartItem = {
+          productId: cartItem.productId,
+          name: cartItem.name,
+          selectedSpecs: {
+            size: cartItem.selectedSpecs.size,
+            temperature: cartItem.selectedSpecs.temperature,
+            sugar: cartItem.selectedSpecs.sugar,
+            toppings: [...cartItem.selectedSpecs.toppings]
+          },
+          unitPrice: cartItem.unitPrice,
+          quantity: cartItem.quantity + item.quantity
+        };
+        return updatedItem;
+      });
     } else {
       this.cartItems = [...this.cartItems, item];
     }
@@ -315,6 +352,11 @@ struct CartPage {
     return `${item.selectedSpecs.size} · ${item.selectedSpecs.temperature} · ${item.selectedSpecs.sugar}${toppingText}`;
   }
 
+  private itemKey(item: CartItem): string {
+    const toppingsKey: string = item.selectedSpecs.toppings.slice().sort().join(',');
+    return `${item.productId}|${item.selectedSpecs.size}|${item.selectedSpecs.temperature}|${item.selectedSpecs.sugar}|${toppingsKey}|${item.quantity}`;
+  }
+
   @Builder
   private CartRow(item: CartItem, index: number) {
     Column({ space: 12 }) {
@@ -425,7 +467,7 @@ struct CartPage {
             Column({ space: 12 }) {
               ForEach(this.items, (item: CartItem, index: number) => {
                 this.CartRow(item, index)
-              }, (_item: CartItem, index: number) => `${index}`)
+              }, (item: CartItem) => this.itemKey(item))
             }
             .width('100%')
             .padding({ left: 18, right: 18, bottom: 18 })
